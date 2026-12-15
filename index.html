@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ระบบสแกนเข้า-ออกงาน iData K3S</title>
+  <!-- นำเข้า Tailwind CSS และเปิดใช้งาน Dark Mode แบบ Class -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class'
+    }
+  </script>
+  <!-- นำเข้าฟอนต์ภาษาไทย Prompt -->
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    /* ซ่อน Scrollbar แต่ยังเลื่อนดูประวัติได้ */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="w-full h-dvh bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-white flex flex-col justify-between overflow-hidden">
+
+  <!-- ส่วนหัว: นาฬิกาเวลาจริงสีแดง (แตะเพื่อสลับโหมดสว่าง/มืด) และวันที่เล็กๆ มุมขวา -->
+  <header class="w-full shrink-0 bg-white dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center justify-between shadow-sm">
+    <button type="button" onclick="toggleTheme()" title="แตะเพื่อสลับโหมดสว่าง/มืด"
+      class="flex items-center gap-2 text-left active:scale-95 transition-transform focus:outline-none">
+      <div id="current-time" class="text-2xl sm:text-3xl font-bold tracking-wider text-rose-600 dark:text-rose-500 font-mono leading-none">
+        00:00:00
+      </div>
+      <span id="theme-icon" class="text-sm leading-none select-none">☀️</span>
+    </button>
+    <div id="current-date" class="text-xs font-medium text-slate-500 dark:text-slate-400">
+      --/--/----
+    </div>
+  </header>
+
+  <!-- ส่วนกลาง: ปุ่มเลือกโหมด & ช่องกรอกรหัสแบบขยาย/ย่อในแถวเดียว -->
+  <main class="w-full shrink-0 px-2.5 pt-2 pb-1 flex flex-col gap-1.5">
+
+    <!-- แถวปุ่ม เข้างาน / ออกงาน ที่ขยายกว้างและย่อเล็กลงในแถวเดียว -->
+    <div id="action-row" class="flex items-stretch gap-2 w-full h-12">
+
+      <!-- กล่องปุ่ม เข้างาน (ด้านซ้าย) -->
+      <div id="panel-in"
+        class="flex-1 min-w-0 rounded-xl border-2 border-emerald-500 bg-white dark:bg-slate-800 transition-all duration-300 ease-out shadow-sm overflow-hidden flex items-center">
+        <!-- ปุ่มเข้างานปกติ -->
+        <button id="btn-mode-in" type="button" onclick="selectMode('IN')"
+          class="w-full h-full px-2 font-bold text-sm sm:text-base flex items-center justify-center gap-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-600 hover:text-white active:scale-[0.98] transition-all whitespace-nowrap">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+          </svg>
+          <span id="label-in">เข้างาน</span>
+        </button>
+
+        <!-- ช่องกรอกรหัสเมื่อขยายโหมดเข้างาน (แสดงทับปุ่มเข้างาน) -->
+        <div id="input-wrap-in" class="hidden w-full h-full flex items-center justify-between gap-1.5 px-2 bg-emerald-50/80 dark:bg-emerald-950/50">
+          <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0 pl-0.5">เข้า</span>
+          <input
+            type="text"
+            id="barcode-input-in"
+            inputmode="numeric"
+            maxlength="4"
+            placeholder="รหัส 4 หลัก"
+            autocomplete="off"
+            class="w-full min-w-0 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-center text-base sm:text-lg font-bold tracking-widest py-1 px-2 rounded-lg border border-emerald-400 dark:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <button type="button" onclick="resetScanPanels()" title="ยกเลิก"
+            class="shrink-0 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-2 py-1 rounded-lg bg-slate-200/90 dark:bg-slate-700/90 active:scale-95">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- กล่องปุ่ม ออกงาน (ด้านขวา) -->
+      <div id="panel-out"
+        class="flex-1 min-w-0 rounded-xl border-2 border-rose-500 bg-white dark:bg-slate-800 transition-all duration-300 ease-out shadow-sm overflow-hidden flex items-center">
+        <!-- ปุ่มออกงานปกติ -->
+        <button id="btn-mode-out" type="button" onclick="selectMode('OUT')"
+          class="w-full h-full px-2 font-bold text-sm sm:text-base flex items-center justify-center gap-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white active:scale-[0.98] transition-all whitespace-nowrap">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          <span id="label-out">ออกงาน</span>
+        </button>
+
+        <!-- ช่องกรอกรหัสเมื่อขยายโหมดออกงาน (แสดงทับปุ่มออกงาน) -->
+        <div id="input-wrap-out" class="hidden w-full h-full flex items-center justify-between gap-1.5 px-2 bg-rose-50/80 dark:bg-rose-950/50">
+          <span class="text-xs font-bold text-rose-700 dark:text-rose-300 shrink-0 pl-0.5">ออก</span>
+          <input
+            type="text"
+            id="barcode-input-out"
+            inputmode="numeric"
+            maxlength="4"
+            placeholder="รหัส 4 หลัก"
+            autocomplete="off"
+            class="w-full min-w-0 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-center text-base sm:text-lg font-bold tracking-widest py-1 px-2 rounded-lg border border-rose-400 dark:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
+          />
+          <button type="button" onclick="resetScanPanels()" title="ยกเลิก"
+            class="shrink-0 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-2 py-1 rounded-lg bg-slate-200/90 dark:bg-slate-700/90 active:scale-95">
+            ✕
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- แถบแจ้งเตือนสถานะแบบกะทัดรัด -->
+    <div id="toast-banner" class="hidden rounded-xl py-1.5 px-3 text-center text-xs sm:text-sm font-medium transition-all"></div>
+
+  </main>
+
+  <!-- ส่วนล่าง: ประวัติการสแกนล่าสุดอ้างอิงจากชีต "เข้า-ออก" -->
+  <footer class="w-full flex-1 min-h-0 px-2.5 pb-2.5 pt-1 flex flex-col overflow-hidden">
+    <div class="w-full h-full flex flex-col bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 overflow-hidden shadow-sm">
+      <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200 dark:border-slate-700/80 shrink-0">
+        <h2 class="text-sm font-bold text-slate-800 dark:text-slate-200">ประวัติสแกนล่าสุด</h2>
+        <!-- ปุ่มรีเฟรชเล็กๆ ขวาสุด -->
+        <button type="button" onclick="refreshApp()" title="รีเฟรชข้อมูลจากชีตเข้า-ออก"
+          class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700/70 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 active:scale-90 transition-all">
+          <svg id="refresh-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+      </div>
+      <div id="history-list" class="flex-1 min-h-0 space-y-2 overflow-y-auto no-scrollbar pr-0.5">
+        <div class="h-full flex items-center justify-center text-slate-400 dark:text-slate-500 text-sm">
+          กำลังโหลดประวัติการสแกน...
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // ตั้งค่า URL ของ Google Apps Script Web App
+    // =========================================================================
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx0BaOyQtVb620_SQuABKUUkDMSsFAX1tmC2nZ03Zuqf-89igyCWwmj68m0BafoGbQmdQ/exec";
+
+    // อ้างอิง Element หลัก
+    const inputInEl = document.getElementById("barcode-input-in");
+    const inputOutEl = document.getElementById("barcode-input-out");
+    const panelInEl = document.getElementById("panel-in");
+    const panelOutEl = document.getElementById("panel-out");
+    const btnInEl = document.getElementById("btn-mode-in");
+    const btnOutEl = document.getElementById("btn-mode-out");
+    const wrapInEl = document.getElementById("input-wrap-in");
+    const wrapOutEl = document.getElementById("input-wrap-out");
+    const labelInEl = document.getElementById("label-in");
+    const labelOutEl = document.getElementById("label-out");
+
+    // ตัวแปรสถานะของระบบ
+    let currentMode = null; // null = ปกติ 50/50, "IN" = ขยายเข้างาน, "OUT" = ขยายออกงาน
+    let isSubmitting = false;
+    let scanTimeout = null;
+    let toastTimeout = null;
+    let scanHistory = [];
+    let isDarkMode = false; // เริ่มต้นเป็นโหมดสว่าง (Light Mode)
+
+    // สลับโหมดสว่าง / โหมดมืด เมื่อแตะที่เวลา
+    function toggleTheme() {
+      try {
+        isDarkMode = !isDarkMode;
+        const htmlEl = document.documentElement;
+        const iconEl = document.getElementById("theme-icon");
+        if (isDarkMode) {
+          htmlEl.classList.add("dark");
+          if (iconEl) iconEl.textContent = "🌙";
+        } else {
+          htmlEl.classList.remove("dark");
+          if (iconEl) iconEl.textContent = "☀️";
+        }
+      } catch (err) {
+        console.error("Toggle theme error:", err);
+      }
+    }
+
+    // คืนค่าอ้างอิงช่องกรอกรหัสของโหมดที่กำลังเปิดอยู่
+    function getActiveInput() {
+      if (currentMode === "IN") return inputInEl;
+      if (currentMode === "OUT") return inputOutEl;
+      return null;
+    }
+
+    // ฟังก์ชันปุ่มรีเฟรชเล็กๆ มุมขวาของกล่องประวัติ (ดึงประวัติล่าสุดจากชีต "เข้า-ออก")
+    function refreshApp() {
+      try {
+        const icon = document.getElementById("refresh-icon");
+        if (icon) icon.classList.add("animate-spin");
+        resetScanPanels();
+        fetchHistoryFromSheet(true).finally(() => {
+          setTimeout(() => {
+            if (icon) icon.classList.remove("animate-spin");
+          }, 250);
+        });
+      } catch (err) {
+        console.error("Refresh error:", err);
+      }
+    }
+
+    // ดึงประวัติการสแกนล่าสุดจากชีต "เข้า-ออก" ผ่าน Google Apps Script
+    async function fetchHistoryFromSheet(showFeedback = false) {
+      try {
+        const url = `${SCRIPT_URL}?action=GET_HISTORY&t=${Date.now()}`;
+        const response = await fetch(url, { method: "GET" });
+        const result = await response.json();
+
+        if (result.success && Array.isArray(result.history)) {
+          scanHistory = result.history.slice(0, 30);
+          renderHistory();
+          if (showFeedback) {
+            showToast(
+              `<div class="text-sky-700 dark:text-sky-300 font-semibold">🔄 อัปเดตประวัติจากชีต "เข้า-ออก" แล้ว</div>`,
+              "bg-sky-100 dark:bg-slate-800 border border-sky-400 dark:border-sky-500/50",
+              1500
+            );
+          }
+        } else {
+          renderHistory();
+          if (showFeedback) {
+            showErrorResult(result.message || "ไม่สามารถดึงประวัติจากชีตได้");
+          }
+        }
+      } catch (err) {
+        console.error("Fetch history error:", err);
+        renderHistory();
+        if (showFeedback) {
+          showErrorResult("เชื่อมต่อเพื่อดึงประวัติไม่สำเร็จ");
+        }
+      }
+    }
+
+    // 1. ระบบนาฬิกาเรียลไทม์
+    function updateClock() {
+      try {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
+        const dateStr = now.toLocaleDateString('th-TH', { 
+          day: '2-digit', 
+          month: '2-digit', 
+          year: 'numeric' 
+        });
+        const timeEl = document.getElementById('current-time');
+        const dateEl = document.getElementById('current-date');
+        if (timeEl) timeEl.textContent = timeStr;
+        if (dateEl) dateEl.textContent = dateStr;
+      } catch (err) {
+        console.error("Clock error:", err);
+      }
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // 2. ระบบสร้างเสียงแจ้งเตือน (Web Audio API)
+    let audioCtx = null;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioCtx = new AudioContextClass();
+      }
+    } catch (e) {
+      console.log("AudioContext init failed:", e);
+    }
+
+    function playBeep(type) {
+      try {
+        if (!audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'success') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+          osc.frequency.setValueAtTime(1100, audioCtx.currentTime + 0.08);
+          gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.22);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.22);
+        } else if (type === 'warning') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+          osc.frequency.setValueAtTime(520, audioCtx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.32);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.32);
+        } else {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(240, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.35);
+        }
+      } catch (e) {
+        console.log("Audio error:", e);
+      }
+    }
+
+    // 3. ขยาย/ย่อ ช่องเข้างานและออกงาน เมื่อกดปุ่ม
+    function selectMode(mode) {
+      try {
+        if (!panelInEl || !panelOutEl) return;
+
+        // หากกดซ้ำโหมดเดิมที่ขยายอยู่ ให้ยุบกลับเป็นปกติ
+        if (currentMode === mode) {
+          resetScanPanels();
+          return;
+        }
+
+        currentMode = mode;
+        if (inputInEl) inputInEl.value = "";
+        if (inputOutEl) inputOutEl.value = "";
+
+        if (mode === "IN") {
+          // ขยายฝั่ง "เข้างาน" กว้างขึ้น + แสดงช่องกรอกรหัส, ย่อฝั่ง "ออกงาน" ไปด้านขวา
+          panelInEl.style.flex = "3.4 1 0%";
+          panelOutEl.style.flex = "0.9 1 0%";
+
+          btnInEl.classList.add("hidden");
+          wrapInEl.classList.remove("hidden");
+
+          btnOutEl.classList.remove("hidden");
+          wrapOutEl.classList.add("hidden");
+          if (labelOutEl) labelOutEl.textContent = "ออก";
+
+          setTimeout(() => focusScanner(), 80);
+        } else {
+          // ย่อฝั่ง "เข้างาน" ไปด้านซ้าย, ขยายฝั่ง "ออกงาน" กว้างขึ้น + แสดงช่องกรอกรหัส
+          panelInEl.style.flex = "0.9 1 0%";
+          panelOutEl.style.flex = "3.4 1 0%";
+
+          btnOutEl.classList.add("hidden");
+          wrapOutEl.classList.remove("hidden");
+
+          btnInEl.classList.remove("hidden");
+          wrapInEl.classList.add("hidden");
+          if (labelInEl) labelInEl.textContent = "เข้า";
+
+          setTimeout(() => focusScanner(), 80);
+        }
+      } catch (err) {
+        console.error("Select mode error:", err);
+      }
+    }
+
+    // ยุบช่องที่ขยายและคืนสัดส่วนปุ่มทั้งสองข้างให้เท่ากัน (50/50)
+    function resetScanPanels() {
+      try {
+        currentMode = null;
+
+        if (panelInEl) panelInEl.style.flex = "1 1 0%";
+        if (panelOutEl) panelOutEl.style.flex = "1 1 0%";
+
+        if (btnInEl) btnInEl.classList.remove("hidden");
+        if (btnOutEl) btnOutEl.classList.remove("hidden");
+
+        if (wrapInEl) wrapInEl.classList.add("hidden");
+        if (wrapOutEl) wrapOutEl.classList.add("hidden");
+
+        if (labelInEl) labelInEl.textContent = "เข้างาน";
+        if (labelOutEl) labelOutEl.textContent = "ออกงาน";
+
+        if (inputInEl) {
+          inputInEl.value = "";
+          inputInEl.blur();
+        }
+        if (inputOutEl) {
+          inputOutEl.value = "";
+          inputOutEl.blur();
+        }
+      } catch (err) {
+        console.error("Reset panels error:", err);
+      }
+    }
+
+    // 4. บังคับโฟกัสที่ช่องสแกนของโหมดที่กำลังเปิดอยู่
+    function focusScanner() {
+      try {
+        const activeInput = getActiveInput();
+        if (!isSubmitting && currentMode && activeInput) {
+          activeInput.focus();
+        }
+      } catch (err) {
+        console.error("Focus error:", err);
+      }
+    }
+    document.addEventListener("click", (e) => {
+      if (e.target.tagName !== "BUTTON" && e.target.tagName !== "INPUT") {
+        focusScanner();
+      }
+    });
+
+    // 5. ตรวจจับการยิงบาร์โค้ด/พิมพ์รหัสครบ 4 หลัก แล้วส่งอัตโนมัติและยุบกลับ
+    function bindScanInput(el) {
+      if (!el) return;
+      el.addEventListener("input", () => {
+        clearTimeout(scanTimeout);
+        const val = el.value.trim();
+
+        if (val.length >= 4) {
+          scanTimeout = setTimeout(() => {
+            submitScan(val.slice(0, 4));
+          }, 120);
+        }
+      });
+
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          clearTimeout(scanTimeout);
+          const val = el.value.trim();
+          if (val) submitScan(val);
+        }
+      });
+    }
+    bindScanInput(inputInEl);
+    bindScanInput(inputOutEl);
+
+    // 6. ส่งข้อมูลไปยัง Google Apps Script
+    async function submitScan(empId) {
+      if (isSubmitting || !currentMode) return;
+      const modeToSend = currentMode;
+      isSubmitting = true;
+
+      resetScanPanels();
+      showLoading();
+
+      try {
+        const response = await fetch(SCRIPT_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+          },
+          body: JSON.stringify({
+            empId: empId,
+            type: modeToSend
+          })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          hideToast();
+          showScanResult(result.data);
+          addHistory(result.data);
+        } else {
+          showErrorResult(result.message || "ไม่พบข้อมูลพนักงาน");
+        }
+      } catch (error) {
+        console.error(error);
+        showErrorResult("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาเช็คอินเทอร์เน็ต");
+      } finally {
+        isSubmitting = false;
+      }
+    }
+
+    // 7. แสดงแถบแจ้งเตือนชั่วคราว (Toast Banner)
+    function showToast(htmlContent, styleClasses, autoHideMs = 0) {
+      try {
+        clearTimeout(toastTimeout);
+        const toast = document.getElementById("toast-banner");
+        if (!toast) return;
+        toast.className = `rounded-xl py-2 px-3 text-center text-sm font-medium transition-all ${styleClasses}`;
+        toast.innerHTML = htmlContent;
+        toast.classList.remove("hidden");
+
+        if (autoHideMs > 0) {
+          toastTimeout = setTimeout(() => {
+            hideToast();
+          }, autoHideMs);
+        }
+      } catch (err) {
+        console.error("Toast error:", err);
+      }
+    }
+
+    function hideToast() {
+      const toast = document.getElementById("toast-banner");
+      if (toast) toast.classList.add("hidden");
+    }
+
+    function showLoading() {
+      showToast(
+        `<div class="flex items-center justify-center gap-2 text-sky-700 dark:text-sky-300">
+          <div class="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin"></div>
+          <span>กำลังบันทึกข้อมูล...</span>
+        </div>`,
+        "bg-sky-50 dark:bg-slate-800 border border-sky-400 dark:border-sky-500/50"
+      );
+    }
+
+    function showScanResult(data) {
+      if (data.status === "ปกติ") {
+        playBeep('success');
+      } else if (data.status === "สาย" || data.status === "ซ้ำ") {
+        playBeep('warning');
+      } else {
+        playBeep('error');
+      }
+    }
+
+    function showErrorResult(errorMsg) {
+      playBeep('error');
+      showToast(
+        `<div class="font-bold text-rose-700 dark:text-rose-200">❌ ${errorMsg}</div>`,
+        "bg-rose-100 dark:bg-rose-950/90 border border-rose-400 dark:border-rose-500",
+        3500
+      );
+    }
+
+    // 8. จัดการประวัติการสแกนบนหน้าจอ
+    function addHistory(data) {
+      scanHistory.unshift(data);
+      if (scanHistory.length > 30) scanHistory.pop();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      try {
+        const listEl = document.getElementById("history-list");
+        if (!listEl) return;
+        if (scanHistory.length === 0) {
+          listEl.innerHTML = `
+            <div class="h-full flex items-center justify-center text-slate-400 dark:text-slate-500 text-sm">
+              ยังไม่มีรายการสแกน
+            </div>`;
+          return;
+        }
+
+        listEl.innerHTML = scanHistory.map((item, idx) => {
+          const isFirst = idx === 0;
+          let badgeColor = "text-emerald-700 bg-emerald-100 border border-emerald-300 dark:text-emerald-300 dark:bg-emerald-500/20 dark:border-emerald-500/40";
+          if (item.status === "สาย" || item.status === "ซ้ำ") {
+            badgeColor = "text-amber-700 bg-amber-100 border border-amber-300 dark:text-amber-300 dark:bg-amber-500/20 dark:border-amber-500/40";
+          } else if (item.status === "เลิกงานก่อนเวลา" || item.status === "ไม่ได้สแกนเข้างาน") {
+            badgeColor = "text-rose-700 bg-rose-100 border border-rose-300 dark:text-rose-300 dark:bg-rose-500/20 dark:border-rose-500/40";
+          }
+
+          const rowBg = isFirst 
+            ? "bg-sky-50/70 dark:bg-slate-900 border-2 border-sky-500/70 shadow-sm" 
+            : "bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/70";
+
+          // แสดงเวลากะงานอ้างอิงจาก Database (คอลัมน์ D เข้างาน / คอลัมน์ F เลิกงาน)
+          const shiftText = (item.stdStart && item.stdEnd) 
+            ? `<span class="text-slate-500 dark:text-slate-400 font-sans">• เข้า ${item.stdStart} / ออก ${item.stdEnd}</span>` 
+            : (item.stdStart ? `<span class="text-slate-500 dark:text-slate-400 font-sans">• เข้า ${item.stdStart}</span>` : "");
+
+          const dateLabel = item.date ? `<span class="text-slate-400 dark:text-slate-500 font-sans">${item.date}</span> • ` : "";
+
+          return `
+            <div class="flex items-center justify-between ${rowBg} rounded-xl px-3.5 py-2.5 transition-all">
+              <div class="min-w-0 pr-2">
+                <div class="text-base font-bold text-slate-900 dark:text-white truncate">${item.name}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
+                  ${dateLabel}${item.time} น. • <span class="${item.type === 'เข้างาน' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'} font-sans font-semibold">${item.type}</span> ${shiftText}
+                </div>
+              </div>
+              <span class="shrink-0 text-xs font-bold px-2.5 py-1 rounded-lg ${badgeColor}">
+                ${item.status}
+              </span>
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        console.error("Render history error:", err);
+      }
+    }
+
+    // โหลดหน้าเว็บเสร็จ
+    window.onload = () => {
+      resetScanPanels();
+      fetchHistoryFromSheet(false);
+    };
+  </script>
+</body>
+</html>
